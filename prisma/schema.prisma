@@ -1,0 +1,72 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// 1. El Usuario
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  
+  // Relación: Un usuario tiene muchas facturas
+  invoices  Invoice[]
+  
+  // Control de suscripción (Para cuando integremos Stripe)
+  isPro           Boolean @default(false)
+  stripeCustomerId String?
+}
+
+// 2. La Factura (El documento subido)
+model Invoice {
+  id          String   @id @default(cuid())
+  userId      String
+  fileUrl     String   // La URL del PDF/Imagen en Supabase Storage
+  status      InvoiceStatus @default(PENDING) // Estado del análisis
+  
+  // Datos extraídos por la IA (JSON puro para flexibilidad)
+  extractedData Json?  
+  
+  // Resultados del análisis
+  totalAmount   Float?
+  currency      String   @default("EUR")
+  providerName  String?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id])
+  items       InvoiceItem[]
+}
+
+// 3. Los ítems individuales de la factura (Para análisis detallado)
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  description String
+  quantity    Float?
+  unitPrice   Float?
+  totalPrice  Float?
+  
+  // ¿Es este ítem sospechoso? (Clave para tu propuesta de valor)
+  isSuspicious Boolean @default(false)
+  flagReason   String? // Ej: "Precio 20% superior al mercado"
+
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+// Estados posibles del proceso
+enum InvoiceStatus {
+  PENDING     // Subida, esperando cola
+  PROCESSING  // La IA la está leyendo
+  COMPLETED   // Lista para ver
+  FAILED      // Error
+}
